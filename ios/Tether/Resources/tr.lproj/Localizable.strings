@@ -364,3 +364,9 @@
 
 "Show All" = "Tümünü Göster";
 "Show Less" = "Daha Az Göster";
+
+"Pin" = "Sabitle";
+"Unpin" = "Sabitlemeyi Kaldır";
+
+"Pair with your Android phone using the connection status bar." = "Android telefonunuzla eşleştirmek için bağlantı durumu çubuğuna dokunun.";
+"The Android phone is not connected. Keep it nearby and tap the connection status bar, then call from the Keypad." = "Android telefon bağlı değil. Onu yakında tutun ve bağlantı durumu çubuğuna dokunun, sonra Tuş Takımı’ndan arayın.";

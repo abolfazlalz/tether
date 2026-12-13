@@ -37,8 +37,9 @@ final class Router {
     static let shared = Router()
     var tab: Tab = .messages
     var openThread: Int64?
+    var showLink = false
 
-    enum Tab: Hashable { case recents, contacts, keypad, messages, link }
+    enum Tab: Hashable { case recents, contacts, keypad, messages }
 
     func open(thread: Int64) {
         tab = .messages
@@ -69,9 +70,9 @@ final class Router {
     /// tel: / telprompt: (as the default calling app), tether:// call links and tether://pair links. Any web page
     /// can open these, so they never dial or pair by themselves: the owner confirms.
     func open(url: URL) {
-        if url.scheme == "tether", url.host == "status" { tab = .link; return }
+        if url.scheme == "tether", url.host == "status" { showLink = true; return }
         if PairingCode.isPairLink(url.absoluteString) {
-            tab = .link
+            showLink = false
             // Never log the link: it holds the pairing token.
             if let code = PairingCode.parse(url.absoluteString) { pairRequest = PairRequest(code: code) }
             else { AppModel.shared.lastError = String(localized: "That pairing code is incomplete. Show a new code on the Android phone and scan it again.") }

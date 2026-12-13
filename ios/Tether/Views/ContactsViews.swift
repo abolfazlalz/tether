@@ -94,10 +94,10 @@ struct FavouritesGrid: View {
                 }
                 if collapsed {
                     Button { withAnimation(.easeInOut(duration: 0.25)) { expanded = true } } label: {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .center, spacing: 6) {
                             FavouriteStack(contacts: contacts.dropFirst(7).map(displayContact))
                             Text("Show All").font(.caption.weight(.medium)).lineLimit(2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .center)
                         }
                     }
                     .buttonStyle(.plain)
@@ -142,7 +142,7 @@ struct FavouritesGrid: View {
 
     private func favourite(_ contact: Contact) -> some View {
         let displayed = displayContact(contact)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .center, spacing: 6) {
             FavouriteCardInteraction(contact: displayed, canCall: !contact.phones.isEmpty,
                 canRemove: model.linkState.isConnected,
                 call: { if let number = contact.phones.first?.n { model.call(number, rememberedFor: number) } },
@@ -173,9 +173,9 @@ struct FavouritesGrid: View {
                 .opacity(draggedID == contact.id ? 0.5 : 1)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Image(systemName: "phone.fill").font(.caption2).foregroundStyle(.secondary)
-                Text(displayed.name).font(.caption.weight(.medium)).lineLimit(2)
+                Text(displayed.name).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 }

@@ -48,7 +48,7 @@ final class SnapshotStoreTests: XCTestCase {
     func testOldFileWithoutOptionalFields() throws {
         let old = #"{"sms":[],"contacts":[],"recents":[],"contactsVersion":"","readUpTo":[],"drafts":{},"threadSim":{}}"#
         let s = try JSONDecoder().decode(Snapshot.self, from: Data(old.utf8))
-        XCTAssertNil(s.favouriteOrder); XCTAssertNil(s.lists); XCTAssertNil(s.smsSyncedUpTo); XCTAssertNil(s.outbox); XCTAssertNil(s.recentsSeenUpTo); XCTAssertNil(s.lastStatus); XCTAssertNil(s.textSim)
+        XCTAssertNil(s.pinnedThreads); XCTAssertNil(s.favouriteOrder); XCTAssertNil(s.lists); XCTAssertNil(s.smsSyncedUpTo); XCTAssertNil(s.outbox); XCTAssertNil(s.recentsSeenUpTo); XCTAssertNil(s.lastStatus); XCTAssertNil(s.textSim)
     }
 
     /// A file from a newer build (unknown keys) still opens in an older one.
@@ -78,7 +78,7 @@ final class SnapshotStoreTests: XCTestCase {
     /// Snapshot without being added here fails the first check.
     func testFullSnapshotSaveAndLoad() throws {
         XCTAssertEqual(Mirror(reflecting: Snapshot()).children.compactMap(\.label).sorted(),
-                       ["contacts", "contactsVersion", "drafts", "favouriteOrder", "firstCallChecks", "lastStatus", "lists", "outbox", "readUpTo",
+                       ["contacts", "contactsVersion", "drafts", "favouriteOrder", "firstCallChecks", "lastStatus", "lists", "outbox", "pinnedThreads", "readUpTo",
                         "recents", "recentsSeenUpTo", "sms", "smsSyncedUpTo", "textSim", "threadSim"], "a new saved field: add it to this test")
         var s = Snapshot()
         s.sms = [sms(5, thread: 1, read: true, date: 1_763_800_000_000, body: "Hi *there* 123456", sub: 3),
@@ -88,6 +88,7 @@ final class SnapshotStoreTests: XCTestCase {
                               emails: ["test@example.com"], photo: "AAAA", starred: true)]
         s.recents = [CallEntry(id: 201, num: "+10000000001", name: "Test Person", date: 1_763_800_000_000, dur: 61, type: 3, sub: 2)]
         s.favouriteOrder = [11]
+        s.pinnedThreads = [2, 1]
         s.contactsVersion = "v-9"
         s.firstCallChecks = 5
         s.readUpTo = [1: 5, 2: 6]
@@ -111,6 +112,7 @@ final class SnapshotStoreTests: XCTestCase {
         let b = SnapshotStore(url: url).load()
         XCTAssertEqual(b.sms, s.sms)
         XCTAssertEqual(b.favouriteOrder, s.favouriteOrder)
+        XCTAssertEqual(b.pinnedThreads, s.pinnedThreads)
         XCTAssertEqual(b.contacts, s.contacts)
         XCTAssertEqual(b.recents, s.recents)
         XCTAssertEqual(b.contactsVersion, "v-9")

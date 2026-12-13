@@ -68,6 +68,11 @@ struct MessagesView: View {
     }
 
     @ViewBuilder private func conversationMenu(_ c: Conversation) -> some View {
+        Button { model.setPinned(c.thread, !model.pinnedConversations.contains { $0.thread == c.thread }) } label: {
+            let pinned = model.pinnedConversations.contains { $0.thread == c.thread }
+            Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+        }
+        .disabled(!model.pinnedConversations.contains { $0.thread == c.thread } && model.pinnedConversations.count >= 9)
         muteButton(c)
         if model.isBlocked(c.address) {
             Button { model.setBlocked(c.address, false) } label: { Label("Unblock", systemImage: "hand.raised.slash") }
@@ -97,6 +102,15 @@ struct MessagesView: View {
                         .accessibilityIdentifier("searchHit.\(m.id)")
                     }
                 } else {
+                    if !selecting {
+                        let pins = model.pinnedConversations.filter { !unreadOnly || $0.unread > 0 }
+                        if !pins.isEmpty {
+                            PinnedConversationsGrid(conversations: pins, open: { path = [$0] },
+                                                    delete: { deleting = $0 }, block: { blocking = $0 })
+                                .listRowInsets(EdgeInsets(top: 14, leading: 12, bottom: 18, trailing: 12))
+                                .listRowSeparator(.hidden)
+                        }
+                    }
                     // Many unread texts (an SMS app's backlog): Read All in plain sight, not only in the Edit menu.
                     if !selecting && model.unreadTotal > 0 {
                         HStack {
@@ -110,10 +124,14 @@ struct MessagesView: View {
                                 .accessibilityIdentifier("messages.readAllRow")
                         }
                     }
-                    ForEach(visibleConversations) { c in
+                    ForEach(selecting ? visibleConversations : visibleConversations.filter { c in
+                        !model.pinnedConversations.contains { $0.thread == c.thread }
+                    }) { c in
                         NavigationLink(value: c.thread) { ConversationRow(conversation: c) }
                             .accessibilityIdentifier("conversation.\(c.thread)")
-                            .swipeActions(edge: .leading) {
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                Button { model.setPinned(c.thread, true) } label: { Label("Pin", systemImage: "pin.fill") }
+                                    .tint(.yellow).disabled(model.pinnedConversations.count >= 9)
                                 if c.unread > 0 {
                                     Button { model.markRead(threads: [c.thread]) } label: { Label("Read", systemImage: "envelope.open") }
                                         .tint(.blue)
@@ -134,7 +152,7 @@ struct MessagesView: View {
                 if model.conversations.isEmpty && search.isEmpty {
                     EmptyStateView(model.syncing ? "Syncing…" : "No messages",
                                            systemImage: "message",
-                                           description: Text(model.isPaired ? "" : "Pair with your Android phone in the Link tab."))
+                                           description: Text(model.isPaired ? "" : "Pair with your Android phone using the connection status bar."))
                 } else if unreadOnly && visibleConversations.isEmpty && search.isEmpty {
                     EmptyStateView("No Unread Messages", systemImage: "envelope.open")
                 }
@@ -308,6 +326,7 @@ struct ThreadView: View {
     @State private var sub: Int?
     @State private var confirmDelete = false
     @State private var confirmBlock = false
+    @State private var showingDetails = false
     /// Selecting messages (to delete, copy or forward several).
     @State private var selecting = false
     @State private var picked: Set<Int64> = []
@@ -352,7 +371,7 @@ struct ThreadView: View {
             let simChanged = sim != nil && prev != nil && prev!.sub != m.sub
             let header = (prev == nil || m.date - prev!.date > gap || simChanged)
                 ? transcriptTime(m.date) + (sim.map { " · \($0)" } ?? "") : nil
-            let tail = next == nil || next!.incoming != m.incoming || next!.date - m.date > gap
+            let tail = next == nil || next!.incoming != m.incoming || next!.date - m.date > gap || (model.simName(next!.sub) != nil && next!.sub != m.sub)
             var status: String?
             if m.box == 5 { status = String(localized: "Not Delivered") }
             else if m.box == 4 || m.box == 6 { status = String(localized: "Sending…") }
@@ -426,6 +445,7 @@ struct ThreadView: View {
                             .modifier(SelectableRow(id: r.message.id, selecting: selecting, picked: picked.contains(r.message.id), label: r.message.body) {
                                 picked.formSymmetricDifference([r.message.id])
                             })
+                            .padding(.top, (reacted.reactions[r.message.id] ?? []).isEmpty ? 0 : 10)
                             .padding(.bottom, r.tail ? 8 : 2)
                             .id(r.message.id)
                         if let st = r.status {
@@ -440,7 +460,9 @@ struct ThreadView: View {
                     Color.clear.frame(height: 1).id(ThreadView.endID)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
+                .padding(.top, selecting ? 0 : 38)
             }
+            .modifier(ConversationTopFade())
             .accessibilityIdentifier("thread.transcript")
             .bottomAnchoredCompat(proxy, last: reacted.messages.isEmpty ? nil : ThreadView.endID)
             .scrollDismissesKeyboard(.interactively)
@@ -468,6 +490,8 @@ struct ThreadView: View {
             }
         }
         .navigationBarBackButtonHidden(selecting)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
         // Like Messages: no tab bar inside a conversation (it sat under the composer and the keyboard).
         .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
@@ -481,22 +505,25 @@ struct ThreadView: View {
             }
             ToolbarItem(placement: .principal) {
                 if selecting {
-                    Text("\(chosen.count) Selected").font(.headline)
-                        .accessibilityIdentifier("thread.selectedCount")
+                    Text("\(chosen.count) Selected").font(.headline).accessibilityIdentifier("thread.selectedCount")
                 } else {
-                    VStack(spacing: 1) {
-                        Avatar(name: name, photo: model.photo(for: address), size: 26)
-                        Text(name).font(.caption2).lineLimit(1)
+                    Button { focused = false; showingDetails = true } label: {
+                        Avatar(name: name, photo: model.photo(for: address), size: 62)
+                            .overlay(alignment: .bottom) {
+                                Text(name)
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(.thinMaterial, in: Capsule())
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .offset(y: 27)
+                            }
+                            .frame(width: 62, height: 44)
                     }
-                    .accessibilityElement(children: .combine)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(name))
                     .accessibilityIdentifier("thread.title")
-                }
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if !selecting {
-                    Button { model.call(address, rememberedFor: address) } label: { Image(systemName: "phone") }
-                        .disabled(!model.linkState.isConnected || address.isEmpty)
-                        .accessibilityIdentifier("thread.call")
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -504,21 +531,12 @@ struct ThreadView: View {
                     Button { finishSelecting() } label: { Text("Done").fontWeight(.semibold) }
                         .accessibilityIdentifier("thread.done")
                 } else {
-                    Menu {
-                        let muted = model.isMuted(thread)
-                        Color.clear.frame(width: 0, height: 0).onAppear { focused = false }
-                        Button { model.setMuted(thread, !muted) } label: {
-                            Label(muted ? "Show Alerts" : "Hide Alerts", systemImage: muted ? "bell" : "bell.slash")
-                        }
-                        if model.isBlocked(address) {
-                            Button { model.setBlocked(address, false) } label: { Label("Unblock this Caller", systemImage: "hand.raised.slash") }
-                        } else {
-                            Button(role: .destructive) { confirmBlock = true } label: { Label("Block this Caller", systemImage: "hand.raised") }
-                        }
-                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Conversation", systemImage: "trash") }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                    Button { model.call(address, rememberedFor: address) } label: {
+                        Image(systemName: "phone.fill")
+                    }
                     .disabled(!model.linkState.isConnected || address.isEmpty)
-                    .accessibilityIdentifier("thread.menu")
+                    .accessibilityLabel(Text("Call"))
+                    .accessibilityIdentifier("thread.call")
                 }
             }
         }
@@ -533,6 +551,10 @@ struct ThreadView: View {
             Text(chosen.count == 1 ? LocalizedStringKey("This message will be deleted from your Android phone and all your devices.")
                  : LocalizedStringKey("These messages will be deleted from your Android phone and all your devices."))
         }
+        .sheet(isPresented: $showingDetails) {
+            conversationDetails(name: name)
+                .environment(\.appModel, model).environment(\.router, Router.shared)
+        }
         .sheet(item: $selectingText) { SelectTextView(text: $0.body) }
         .sheet(item: $forwarding) { draft in
             ComposeView(initialBody: draft.body) { sentTo in
@@ -540,16 +562,6 @@ struct ThreadView: View {
                 if let sentTo { Router.shared.open(thread: sentTo) }
             }
             .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
-        }
-        .confirmationDialog(name, isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete Conversation", role: .destructive) { model.deleteConversation(thread); dismiss() }
-        } message: {
-            Text("This conversation will be deleted from your Android phone and all your devices.")
-        }
-        .confirmationDialog(name, isPresented: $confirmBlock, titleVisibility: .visible) {
-            Button("Block Contact", role: .destructive) { model.setBlocked(address, true) }
-        } message: {
-            Text("You will not receive phone calls or messages from people on the block list.")
         }
         .onAppear {
             #if DEBUG
@@ -574,6 +586,42 @@ struct ThreadView: View {
         .onDisappear {
             // The view that replaced this one (the real thread after a first text) may already have set its own.
             if model.openThread == thread { model.openThread = nil }
+        }
+    }
+
+    private func conversationDetails(name: String) -> some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(spacing: 8) {
+                        Avatar(name: name, photo: model.photo(for: address), size: 72)
+                        Text(name).font(.title3.weight(.semibold))
+                        Text(model.formatted(address)).font(.subheadline).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                    if let contact = model.data.contacts.first(where: { c in c.phones.contains { PhoneNumber.matchKey($0.n) == PhoneNumber.matchKey(address) } }) {
+                        NavigationLink { ContactDetailView(contact: contact) } label: { Label("Contact Details", systemImage: "person.crop.circle") }
+                    }
+                }
+                Section {
+                    Button { model.setMuted(thread, !model.isMuted(thread)) } label: {
+                        Label(model.isMuted(thread) ? "Show Alerts" : "Hide Alerts", systemImage: model.isMuted(thread) ? "bell" : "bell.slash")
+                    }
+                    if model.isBlocked(address) {
+                        Button { model.setBlocked(address, false) } label: { Label("Unblock this Caller", systemImage: "hand.raised.slash") }
+                    } else {
+                        Button(role: .destructive) { confirmBlock = true } label: { Label("Block this Caller", systemImage: "hand.raised") }
+                    }
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Conversation", systemImage: "trash") }
+                }.disabled(!model.linkState.isConnected || address.isEmpty)
+            }
+            .navigationTitle("Details").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingDetails = false } } }
+            .confirmationDialog(name, isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete Conversation", role: .destructive) { model.deleteConversation(thread); showingDetails = false; dismiss() }
+            } message: { Text("This conversation will be deleted from your Android phone and all your devices.") }
+            .confirmationDialog(name, isPresented: $confirmBlock, titleVisibility: .visible) {
+                Button("Block Contact", role: .destructive) { model.setBlocked(address, true) }
+            } message: { Text("You will not receive phone calls or messages from people on the block list.") }
         }
     }
 
@@ -623,24 +671,24 @@ struct BubbleShape: Shape {
     var tail: Bool
 
     func path(in rect: CGRect) -> Path {
-        let r: CGFloat = min(18, rect.height / 2)
-        var p = Path(roundedRect: rect, cornerRadius: r, style: .continuous)
-        if tail {
-            // Drawn for the trailing (outgoing) side, then mirrored for incoming bubbles.
-            var t = Path()
-            let x = rect.maxX, y = rect.maxY
-            t.move(to: CGPoint(x: x - r, y: y))
-            t.addLine(to: CGPoint(x: x - 4, y: y))
-            t.addQuadCurve(to: CGPoint(x: x + 6, y: y), control: CGPoint(x: x + 1, y: y + 0.5))
-            t.addQuadCurve(to: CGPoint(x: x, y: y - 9), control: CGPoint(x: x + 0.5, y: y - 2))
-            t.addLine(to: CGPoint(x: x, y: y - r))
-            t.closeSubpath()
-            if !mine {
-                t = t.applying(CGAffineTransform(translationX: rect.minX + rect.maxX, y: 0).scaledBy(x: -1, y: 1))
-            }
-            if #available(iOS 17, *) { p = p.union(t) } else { p = Path(p.cgPath.union(t.cgPath)) }   // not addPath: opposite winding would punch a notch where the two overlap
+        let radius = min(19, rect.height / 2, rect.width / 2)
+        let body = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+        guard tail else { return body }
+
+        // Overlap the continuous corner and merge the outlines. The two
+        // curves taper back into the corner without a straight bottom edge.
+        let x = rect.maxX, y = rect.maxY
+        var tip = Path()
+        tip.move(to: CGPoint(x: x, y: y - radius))
+        tip.addCurve(to: CGPoint(x: x + 2, y: y - 1),
+                     control1: CGPoint(x: x, y: y - 8), control2: CGPoint(x: x - 1, y: y - 4))
+        tip.addCurve(to: CGPoint(x: x - 13, y: y - 7),
+                     control1: CGPoint(x: x - 4, y: y - 1), control2: CGPoint(x: x - 9, y: y - 3))
+        tip.closeSubpath()
+        if !mine {
+            tip = tip.applying(CGAffineTransform(translationX: rect.minX + x, y: 0).scaledBy(x: -1, y: 1))
         }
-        return p
+        return Path(body.cgPath.union(tip.cgPath))
     }
 }
 
@@ -701,7 +749,9 @@ struct Bubble: View {
                     .environment(\.layoutDirection, rich.parsed.rightToLeft ? .rightToLeft : .leftToRight)
                     .multilineTextAlignment(.leading)
                     .tint(mine ? .white : Color("AccentColor"))
-                    .padding(.horizontal, 13).padding(.vertical, 8)
+                    .font(.body)
+                    .lineSpacing(1)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
                     .foregroundStyle(mine ? .white : .primary)
                     .background(mine ? Color.green : Color(.systemGray5), in: BubbleShape(mine: onRight, tail: tail))
                     .contentShape(.contextMenuPreview, BubbleShape(mine: onRight, tail: false))
@@ -1026,6 +1076,7 @@ enum ThreadWindow {
 /// The draft is kept per address while the field is away (another screen, selecting) and restored when it comes back.
 struct ThreadComposer: View {
     @Environment(\.appModel) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let address: String
     var focused: FocusState<Bool>.Binding
     @Binding var sub: Int?
@@ -1043,28 +1094,58 @@ struct ThreadComposer: View {
                 .padding(.bottom, 3)
             HStack(alignment: .bottom, spacing: 4) {
                 TextField("Text Message · SMS", text: $text, axis: .vertical)
+                    .font(.body)
                     .lineLimit(1...6)
                     .focused(focused)
                     .accessibilityIdentifier("thread.composer")
-                    .padding(.leading, 12).padding(.vertical, 7)
+                    .padding(.leading, 16).padding(.vertical, 12)
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button {
                     model.sendSms(to: address, body: text, sub: sub)
                     text = ""
                 } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 28))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, canSend ? Color.green : Color(.systemGray3))
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(canSend ? Color.green : Color(.systemGray3), in: Circle())
+                        .frame(width: 44, height: 44)
                 }
                 .disabled(!canSend)
-                .padding(.trailing, 3).padding(.bottom, 3)
+                .padding(.trailing, 2).padding(.bottom, 2)
                 .accessibilityLabel(Text("Send"))
                 .accessibilityIdentifier("thread.send")
+                .transition(.scale.combined(with: .opacity))
+                }
             }
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(.separator), lineWidth: 1))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .frame(minHeight: 50)
+            .modifier(ComposerGlass())
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(.bar)
+        .padding(.horizontal, 12).padding(.vertical, 6)
         .onAppear { text = model.draft(for: address) }
         .onDisappear { model.setDraft(text, for: address) }
+    }
+}
+
+private struct ComposerGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26, *), !reduceTransparency {
+            content.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        } else {
+            content.background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).strokeBorder(Color(.separator).opacity(0.5), lineWidth: 0.5))
+        }
+    }
+}
+
+private struct ConversationTopFade: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
     }
 }
