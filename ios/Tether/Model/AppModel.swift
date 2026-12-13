@@ -779,6 +779,7 @@ final class AppModel {
             Microphone.askIfNeeded(paired: isPaired, foreground: appActive)
         }
         if !s.isConnected && wasConnected {
+            if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: nil, connected: false, foreground: appActive) }
             hasLiveStatus = false
             extensionPort.isUp = false
             stopContactImport()
@@ -808,6 +809,7 @@ final class AppModel {
                 // Kept in memory; saved with the next real change (a full snapshot write per status was wasted).
                 data.lastStatus = try Control.body(StatusBody.self, from: payload)
                 hasLiveStatus = true
+                if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: liveStatus, connected: linkState.isConnected, foreground: appActive) }
                 extensions.peerCaps(data.lastStatus?.caps)   // absent (older Android builds): no extensions
             case MsgType.smsBatch:
                 let b = try Control.body(SmsBatch.self, from: payload)
@@ -830,7 +832,6 @@ final class AppModel {
                     Notifications.shared.updateBadge(unreadTotal + missedCount)
                 }
             case MsgType.smsUnread:
-            if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: nil, connected: false, foreground: appActive) }
                 // Read on the Android phone itself (or the other device): unread marks and notifications follow.
                 let u = try Control.body(SmsUnread.self, from: payload)
                 var changed = Set<Int64>()
@@ -860,7 +861,6 @@ final class AppModel {
                 if let err = l.err { lastError = err }
                 data.lists = l
                 for t in l.muted { Notifications.shared.clearSms(thread: t) }
-                if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: liveStatus, connected: linkState.isConnected, foreground: appActive) }
                 persist()
             case MsgType.pong:
                 if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: liveStatus, connected: linkState.isConnected, foreground: appActive, heartbeat: true) }
