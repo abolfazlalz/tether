@@ -2,6 +2,15 @@ import Perception
 import SwiftUI
 import TetherCore
 
+/// Common native navigation geometry for the root list screens.
+struct PrimaryNavigationTitle: ViewModifier {
+    let title: LocalizedStringKey
+
+    func body(content: Content) -> some View {
+        content.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct RootView: View {
     @Environment(\.appModel) private var model
     @Environment(\.router) private var router

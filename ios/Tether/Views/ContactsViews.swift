@@ -22,6 +22,7 @@ struct ContactsView: View {
                             HStack(spacing: 12) {
                                 Avatar(name: c.name, photo: c.photo, size: 36)
                                 Text(c.name)
+                                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                                 if c.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
                             }
                         }
@@ -34,10 +35,10 @@ struct ContactsView: View {
             .overlay {
                 if model.data.contacts.isEmpty { EmptyStateView("No contacts", systemImage: "person.crop.circle") }
             }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search contacts"))
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search contacts"))
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
-            .navigationTitle("Contacts")
+            .modifier(PrimaryNavigationTitle(title: "Contacts"))
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -46,6 +47,7 @@ struct ContactsView: View {
                     } label: { Image(systemName: "plus").accessibilityLabel(Text("Add")) }
                     .disabled(!model.linkState.isConnected)
                     .accessibilityIdentifier("contacts.add")
+                    .tint(.primary)
                 }
             }
             .sheet(isPresented: $adding) { AddContactView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared) }

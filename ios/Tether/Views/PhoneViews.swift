@@ -93,8 +93,7 @@ struct RecentsView: View {
             .overlay {
                 if model.data.recents.isEmpty && model.favourites.isEmpty { EmptyStateView("No recent calls", systemImage: "clock") }
             }
-            .navigationTitle("Calls")
-            .navigationBarTitleDisplayMode(.inline)
+            .modifier(PrimaryNavigationTitle(title: "Calls"))
             .sheet(item: $selectedGroup) { group in
                 NavigationStack {
                     List(group.entries) { e in
@@ -124,6 +123,7 @@ struct RecentsView: View {
                             .disabled(model.data.recents.isEmpty || !model.linkState.isConnected)
                             .accessibilityIdentifier("recents.clear")
                     }
+                    .tint(.primary)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -134,6 +134,7 @@ struct RecentsView: View {
                     } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
                     .accessibilityLabel(Text("Filter calls"))
                     .accessibilityIdentifier("recents.filter")
+                    .tint(.primary)
                 }
             }
         }

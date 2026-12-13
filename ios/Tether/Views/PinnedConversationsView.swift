@@ -84,6 +84,7 @@ struct PinnedConversationsGrid: View {
                         }
                     }
                     Text(name).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .top)
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
