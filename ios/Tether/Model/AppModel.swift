@@ -830,6 +830,7 @@ final class AppModel {
                     Notifications.shared.updateBadge(unreadTotal + missedCount)
                 }
             case MsgType.smsUnread:
+            if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: nil, connected: false, foreground: appActive) }
                 // Read on the Android phone itself (or the other device): unread marks and notifications follow.
                 let u = try Control.body(SmsUnread.self, from: payload)
                 var changed = Set<Int64>()
@@ -859,7 +860,10 @@ final class AppModel {
                 if let err = l.err { lastError = err }
                 data.lists = l
                 for t in l.muted { Notifications.shared.clearSms(thread: t) }
+                if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: liveStatus, connected: linkState.isConnected, foreground: appActive) }
                 persist()
+            case MsgType.pong:
+                if #available(iOS 16.2, *) { DeviceStatusActivity.shared.sync(status: liveStatus, connected: linkState.isConnected, foreground: appActive, heartbeat: true) }
             case MsgType.syncIds:
                 // Whatever the phone no longer has was deleted there or on the other client.
                 let page = try Control.body(SyncIds.self, from: payload)
