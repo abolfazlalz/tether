@@ -6,7 +6,7 @@ struct MessagesView: View {
     @Environment(\.appModel) private var model
     @Environment(\.router) private var router
     @State private var search = ""
-    @State private var path: [Int64] = []
+    @Binding var path: [Int64]
     @State private var composing = false
     @State private var composeTo = ""
     @State private var deleting: Conversation?
@@ -67,12 +67,12 @@ struct MessagesView: View {
         }
     }
 
-    @ViewBuilder private func conversationMenu(_ c: Conversation) -> some View {
-        Button { model.setPinned(c.thread, !model.pinnedConversations.contains { $0.thread == c.thread }) } label: {
-            let pinned = model.pinnedConversations.contains { $0.thread == c.thread }
+    @ViewBuilder private func conversationMenu(_ c: Conversation, pinnedIDs: Set<Int64>) -> some View {
+        let pinned = pinnedIDs.contains(c.thread)
+        Button { model.setPinned(c.thread, !pinned) } label: {
             Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
         }
-        .disabled(!model.pinnedConversations.contains { $0.thread == c.thread } && model.pinnedConversations.count >= 9)
+        .disabled(!pinned && pinnedIDs.count >= 9)
         muteButton(c)
         if model.isBlocked(c.address) {
             Button { model.setBlocked(c.address, false) } label: { Label("Unblock", systemImage: "hand.raised.slash") }
@@ -85,7 +85,8 @@ struct MessagesView: View {
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
-        NavigationStack(path: $path) {
+        let pinnedIDs = Set(model.pinnedConversations.map(\.thread))
+        NavigationStack {
             // A tap on a row opens it, two fingers swiped down the rows select them (listSelection).
             List(selection: listSelection) {
                 // Search hits are messages, whose ids must not mix with the selected conversations' ids.
@@ -93,12 +94,13 @@ struct MessagesView: View {
                     let hits = searchHits
                     if hits.isEmpty { Text("No results").foregroundStyle(.secondary) }
                     ForEach(hits) { m in
-                        NavigationLink(value: m.thread) {
+                        Button { path = [m.thread] } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(model.displayName(m.addr)).font(.subheadline.weight(.semibold))
                                 Text(MessageText.plain(m.body)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                             }
                         }
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("searchHit.\(m.id)")
                     }
                 } else {
@@ -125,13 +127,20 @@ struct MessagesView: View {
                         }
                     }
                     ForEach(selecting ? visibleConversations : visibleConversations.filter { c in
-                        !model.pinnedConversations.contains { $0.thread == c.thread }
+                        !pinnedIDs.contains(c.thread)
                     }) { c in
-                        NavigationLink(value: c.thread) { ConversationRow(conversation: c) }
+                        Group {
+                            if selecting {
+                                ConversationRow(conversation: c).tag(c.thread)
+                            } else {
+                                Button { path = [c.thread] } label: { ConversationRow(conversation: c) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
                             .accessibilityIdentifier("conversation.\(c.thread)")
                             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                 Button { model.setPinned(c.thread, true) } label: { Label("Pin", systemImage: "pin.fill") }
-                                    .tint(.yellow).disabled(model.pinnedConversations.count >= 9)
+                                    .tint(.yellow).disabled(pinnedIDs.count >= 9)
                                 if c.unread > 0 {
                                     Button { model.markRead(threads: [c.thread]) } label: { Label("Read", systemImage: "envelope.open") }
                                         .tint(.blue)
@@ -141,7 +150,7 @@ struct MessagesView: View {
                                 Button(role: .destructive) { deleting = c } label: { Label("Delete", systemImage: "trash") }
                                 muteButton(c).tint(.indigo)
                             }
-                            .contextMenu { conversationMenu(c) }
+                            .contextMenu { conversationMenu(c, pinnedIDs: pinnedIDs) }
                     }
                 }
             }
@@ -248,7 +257,6 @@ struct MessagesView: View {
                     }
                 }
             }
-            .navigationDestination(for: Int64.self) { ThreadView(thread: $0) }
             .sheet(isPresented: $composing, onDismiss: { composeTo = "" }) {
                 ComposeView(initialTo: composeTo) { thread in
                     composing = false
@@ -327,6 +335,8 @@ struct ConversationRow: View {
 struct ThreadView: View {
     @Environment(\.appModel) private var model
     let thread: Int64
+    var onBack: (() -> Void)? = nil
+    var onSelectionChange: ((Bool) -> Void)? = nil
     @State private var sub: Int?
     @State private var confirmDelete = false
     @State private var confirmBlock = false
@@ -335,7 +345,7 @@ struct ThreadView: View {
     @State private var selecting = false
     @State private var picked: Set<Int64> = []
     /// How many of the newest messages are drawn ([ThreadWindow]); "Show earlier messages" adds more.
-    @State private var shownCount = ThreadWindow.page
+    @State private var shownCount = ThreadWindow.initial
     @State private var confirmDeletePicked = false
     @State private var selectingText: Sms?
     @State private var forwarding: ForwardDraft?
@@ -364,10 +374,11 @@ struct ThreadView: View {
         var id: Int64 { message.id }
     }
 
-    private func rows(_ msgs: [Sms]) -> [Row] {
+    private func rows(_ msgs: [Sms], startingAt start: Int) -> [Row] {
         var out: [Row] = []
         let lastMine = msgs.last(where: { !$0.incoming })?.id
-        for (i, m) in msgs.enumerated() {
+        for i in start..<msgs.count {
+            let m = msgs[i]
             let prev = i > 0 ? msgs[i - 1] : nil
             let next = i + 1 < msgs.count ? msgs[i + 1] : nil
             let gap: Int64 = 15 * 60_000
@@ -407,6 +418,7 @@ struct ThreadView: View {
 
     @ViewBuilder private var bodyContent: some View {
         let msgs = model.messages(thread: thread)
+        let address = msgs.last?.addr ?? ""
         // Reaction texts show on the message they quote, not as bubbles of their own.
         let reacted = ReactedThread(msgs)
         let name = model.displayName(address)
@@ -420,12 +432,12 @@ struct ThreadView: View {
                 // A plain stack of the newest messages, not a LazyVStack: with bubbles of very different heights the
                 // lazy stack's estimated height put the bottom far past the real end, and long threads opened on a
                 // blank screen until scrolled up (owner, 2026-12-01; the UI test's thread measured 388 screens).
-                let all = rows(reacted.messages)
-                let window = ThreadWindow.visible(all.count, shown: shownCount)
+                let window = ThreadWindow.visible(reacted.messages.count, shown: shownCount)
+                let visibleRows = rows(reacted.messages, startingAt: window.lowerBound)
                 VStack(spacing: 0) {
                     if window.lowerBound > 0 {
                         Button {
-                            let first = all[window.lowerBound].message.id
+                            let first = visibleRows[0].message.id
                             shownCount += ThreadWindow.page
                             DispatchQueue.main.async { proxy.scrollTo(first, anchor: .top) }
                         } label: {
@@ -436,7 +448,7 @@ struct ThreadView: View {
                         .padding(.vertical, 10)
                         .accessibilityIdentifier("thread.earlier")
                     }
-                    ForEach(all[window]) { r in
+                    ForEach(visibleRows) { r in
                         if let h = r.header {
                             Text(h).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
                                 .padding(.top, 14).padding(.bottom, 6)
@@ -452,6 +464,7 @@ struct ThreadView: View {
                             })
                             .offset(x: -timeDrag)
                             .overlay {
+                                if timeDrag > 0 {
                                 Text(Date(millis: r.message.date).formatted(date: .omitted, time: .shortened))
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.secondary)
@@ -463,6 +476,7 @@ struct ThreadView: View {
                                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                                     .environment(\.layoutDirection, .leftToRight)
                                     .allowsHitTesting(false)
+                                }
                             }
                             .padding(.top, (reacted.reactions[r.message.id] ?? []).isEmpty ? 0 : 10)
                             .padding(.bottom, r.tail ? 8 : 2)
@@ -486,7 +500,7 @@ struct ThreadView: View {
             .bottomAnchoredCompat(proxy, last: reacted.messages.isEmpty ? nil : ThreadView.endID)
             .scrollDismissesKeyboard(.interactively)
             .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
+                DragGesture(minimumDistance: 5)
                     .updating($timeDrag) { value, state, transaction in
                         guard !selecting, value.translation.width < 0,
                               abs(value.translation.width) > abs(value.translation.height) else { return }
@@ -518,6 +532,7 @@ struct ThreadView: View {
             }
         }
         .navigationBarBackButtonHidden(selecting)
+        .onChangeCompat(of: selecting) { onSelectionChange?($0) }
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -528,6 +543,8 @@ struct ThreadView: View {
                     Button(allChosen ? LocalizedStringKey("Deselect All") : LocalizedStringKey("Select All")) {
                         picked = allChosen ? [] : Set(shown.map(\.id))
                     }
+                } else if let onBack {
+                    Button(action: onBack) { Label("Messages", systemImage: "chevron.backward") }
                 }
             }
             ToolbarItem(placement: .principal) {
@@ -644,7 +661,7 @@ struct ThreadView: View {
             .navigationTitle("Details").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingDetails = false } } }
             .confirmationDialog(name, isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete Conversation", role: .destructive) { model.deleteConversation(thread); showingDetails = false; dismiss() }
+                Button("Delete Conversation", role: .destructive) { model.deleteConversation(thread); showingDetails = false; if let onBack { onBack() } else { dismiss() } }
             } message: { Text("This conversation will be deleted from your Android phone and all your devices.") }
             .confirmationDialog(name, isPresented: $confirmBlock, titleVisibility: .visible) {
                 Button("Block Contact", role: .destructive) { model.setBlocked(address, true) }
@@ -1093,9 +1110,10 @@ struct ComposeView: View {
 
 /// Which messages of a conversation are drawn: the newest [page], and [page] more per "Show earlier messages".
 enum ThreadWindow {
+    static let initial = 40
     static let page = 150
     /// The range of rows (oldest first) to draw out of [count], given how many are [shown].
-    static func visible(_ count: Int, shown: Int) -> Range<Int> { max(0, count - max(shown, page))..<count }
+    static func visible(_ count: Int, shown: Int) -> Range<Int> { max(0, count - max(shown, initial))..<count }
 }
 
 /// The conversation's text field and Send button, with the typed text as its own state: typed into the conversation

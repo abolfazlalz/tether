@@ -41,6 +41,7 @@
 		83B205328808D1436E1B8387 /* LinkJournalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C567AA851BD82FCD74E3DFEA /* LinkJournalTests.swift */; };
 		85066E52AC57C7ECA18EE5B8 /* TextSim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619CAFBD282E31D196562751 /* TextSim.swift */; };
 		8DC705297C3FC4B035C0F1FC /* Compat.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FEECE0003BC61F76A0EAD2 /* Compat.swift */; };
+		91058B6EFA589E179A8CC984 /* NativeChatNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03FDB1F9AB60A3E717A94FB2 /* NativeChatNavigation.swift */; };
 		916C565D48ECFEDC9E18052B /* ContactLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1D0F65D7009320B615590F /* ContactLabelTests.swift */; };
 		9A394F51878AC0F2FC796A3D /* LinkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B780AAA1432D833E27C1DAB /* LinkViews.swift */; };
 		A1D773B6963B7F5A201EF3DB /* PersianUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19FB8821122FBA2B1EC51CFE /* PersianUITests.swift */; };
@@ -121,6 +122,7 @@
 
 /* Begin PBXFileReference section */
 		037EF8B195543E690E67E6E9 /* RichText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichText.swift; sourceTree = "<group>"; };
+		03FDB1F9AB60A3E717A94FB2 /* NativeChatNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeChatNavigation.swift; sourceTree = "<group>"; };
 		03FEF63AA68423A177F52419 /* ContactImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactImportTests.swift; sourceTree = "<group>"; };
 		08F9DE6DDF4803E0DBC2B344 /* ContactsMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsMirror.swift; sourceTree = "<group>"; };
 		197632D201C96D6C84D157DB /* EntryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntryUITests.swift; sourceTree = "<group>"; };
@@ -331,6 +333,7 @@
 				620608AA608B70B4FC21E0A9 /* InCallView.swift */,
 				4B780AAA1432D833E27C1DAB /* LinkViews.swift */,
 				87E269068C8032C7E6B2F2BA /* MessagesViews.swift */,
+				03FDB1F9AB60A3E717A94FB2 /* NativeChatNavigation.swift */,
 				D8299BCD38C963DC339407E1 /* PhoneViews.swift */,
 				FD11BAF0B1F5F6231EF69E7F /* PinnedConversationsView.swift */,
 				037EF8B195543E690E67E6E9 /* RichText.swift */,
@@ -648,6 +651,7 @@
 				9A394F51878AC0F2FC796A3D /* LinkViews.swift in Sources */,
 				BACD7C8A46DAF4950934C08E /* MessagesViews.swift in Sources */,
 				0495A3D4CF6843C9FDDD63B8 /* Microphone.swift in Sources */,
+				91058B6EFA589E179A8CC984 /* NativeChatNavigation.swift in Sources */,
 				59E68ACF2F32F076A914B45E /* Notifications.swift in Sources */,
 				D72AB016847427FC1CDBCA98 /* PhoneViews.swift in Sources */,
 				67905FD13AE2F1779A34F4D3 /* PinnedConversationsView.swift in Sources */,

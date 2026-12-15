@@ -88,7 +88,8 @@ final class AppModel {
     @PerceptionIgnored lazy var audio = CallAudio(model: self, link: link)
 
     private(set) var linkState: TetherLink.State = .unpaired
-    private(set) var data: Snapshot
+    private(set) var data: Snapshot { didSet { cachedConversations = nil } }
+    @PerceptionIgnored private var cachedConversations: [Conversation]?
     var status: StatusBody? { data.lastStatus }
     private var hasLiveStatus = false
     var liveStatus: StatusBody? { hasLiveStatus || Self.demoLinked ? status : nil }
@@ -213,14 +214,19 @@ final class AppModel {
     // MARK: derived data
 
     var conversations: [Conversation] {
+        // Read the observable snapshot even on a cache hit so views still update when it changes.
+        let snapshot = data
+        if let cachedConversations { return cachedConversations }
         var byThread: [Int64: [Sms]] = [:]
-        for m in data.sms { byThread[m.thread, default: []].append(m) }
-        return byThread.compactMap { thread, msgs in
+        for m in snapshot.sms { byThread[m.thread, default: []].append(m) }
+        let result: [Conversation] = byThread.compactMap { thread, msgs -> Conversation? in
             guard let last = msgs.max(by: { $0.date < $1.date }) else { return nil }
-            let seen = data.readUpTo[thread] ?? 0
+            let seen = snapshot.readUpTo[thread] ?? 0
             let unread = msgs.filter { $0.incoming && !$0.read && $0.id > seen }.count
             return Conversation(thread: thread, address: last.addr, last: last, unread: unread)
         }.sorted { $0.last.date > $1.last.date }
+        cachedConversations = result
+        return result
     }
 
     var pinnedConversations: [Conversation] {

@@ -14,6 +14,7 @@ struct PrimaryNavigationTitle: ViewModifier {
 struct RootView: View {
     @Environment(\.appModel) private var model
     @Environment(\.router) private var router
+    @Binding var messagePath: [Int64]
 
     private enum PendingAlert: Identifiable {
         case dial(Router.DialRequest)
@@ -52,7 +53,7 @@ struct RootView: View {
                 KeypadView()
                     .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
                     .tag(Router.Tab.keypad)
-                MessagesView()
+                MessagesView(path: $messagePath)
                     .tabItem { Label("Messages", systemImage: "message") }
                     .badge(model.unreadTotal)
                     .tag(Router.Tab.messages)

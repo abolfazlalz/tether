@@ -126,6 +126,7 @@ final class Router {
 struct TetherApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var phase
+    @State private var messagePath: [Int64] = []
 
     var body: some Scene {
         WindowGroup {
@@ -135,7 +136,7 @@ struct TetherApp: App {
     }
 
     private var content: some View {
-        RootView()
+        NativeChatNavigation(path: $messagePath)
             .environment(\.appModel, AppModel.shared)
             .environment(\.router, Router.shared)
             .onOpenURL { Router.shared.open(url: $0) }
