@@ -339,6 +339,7 @@ struct ThreadView: View {
     @State private var confirmDeletePicked = false
     @State private var selectingText: Sms?
     @State private var forwarding: ForwardDraft?
+    @GestureState private var timeDrag: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
 
@@ -449,6 +450,20 @@ struct ThreadView: View {
                             .modifier(SelectableRow(id: r.message.id, selecting: selecting, picked: picked.contains(r.message.id), label: r.message.body) {
                                 picked.formSymmetricDifference([r.message.id])
                             })
+                            .offset(x: -timeDrag)
+                            .overlay {
+                                Text(Date(millis: r.message.date).formatted(date: .omitted, time: .shortened))
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .opacity(Double(timeDrag / 72))
+                                    .accessibilityIdentifier("thread.time.\(r.message.id)")
+                                    .accessibilityHidden(timeDrag == 0)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                                    .environment(\.layoutDirection, .leftToRight)
+                                    .allowsHitTesting(false)
+                            }
                             .padding(.top, (reacted.reactions[r.message.id] ?? []).isEmpty ? 0 : 10)
                             .padding(.bottom, r.tail ? 8 : 2)
                             .id(r.message.id)
@@ -470,6 +485,15 @@ struct ThreadView: View {
             .accessibilityIdentifier("thread.transcript")
             .bottomAnchoredCompat(proxy, last: reacted.messages.isEmpty ? nil : ThreadView.endID)
             .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .updating($timeDrag) { value, state, transaction in
+                        guard !selecting, value.translation.width < 0,
+                              abs(value.translation.width) > abs(value.translation.height) else { return }
+                        transaction.animation = .interactiveSpring()
+                        state = min(-value.translation.width, 72)
+                    }
+            )
             // A new text, a sent text taking its place from the Android phone (same count, new id) or its status changing:
             // to the end, after the layout has the new rows.
             .onChangeCompat(of: ThreadView.tailKey(reacted.messages)) { _ in
@@ -496,7 +520,6 @@ struct ThreadView: View {
         .navigationBarBackButtonHidden(selecting)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
-        // Like Messages: no tab bar inside a conversation (it sat under the composer and the keyboard).
         .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

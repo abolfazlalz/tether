@@ -40,9 +40,7 @@ struct RootView: View {
         VStack(spacing: 0) {
             ReturnToCallBanner()
             RemoteCallBanner()
-            if router.tab != .messages || model.openThread == nil || !model.linkState.isConnected {
-                StatusStrip { router.showLink = true }
-            }
+            StatusStrip { router.showLink = true }
             TabView(selection: $router.tab) {
                 RecentsView()
                     .tabItem { Label("Recents", systemImage: "clock") }
