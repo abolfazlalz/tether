@@ -10,7 +10,7 @@ struct NativeChatNavigation: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UINavigationController {
         let root = UIHostingController(rootView: RootView(messagePath: $path)
             .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared))
-        let navigation = UINavigationController(rootViewController: root)
+        let navigation = ChatContainerNavigationController(rootViewController: root)
         navigation.setNavigationBarHidden(true, animated: false)
         navigation.delegate = context.coordinator
         navigation.interactivePopGestureRecognizer?.isEnabled = false
@@ -42,8 +42,13 @@ struct NativeChatNavigation: UIViewControllerRepresentable {
                     ThreadView(thread: thread, onBack: { [weak self] in
                         self?.navigation?.popViewController(animated: true)
                     }, onSelectionChange: { [weak self] in self?.selecting = $0 })
-                }.environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)))
+                }.background(Color(.systemBackground).ignoresSafeArea())
+                    .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)))
                 chat.view.backgroundColor = .systemBackground
+                chat.view.isOpaque = true
+                // SwiftUI's own navigation stack supplies the chat toolbar and back button. Suppress the
+                // outer UIKit stack's back item as well, even if its navigation bar becomes visible.
+                chat.navigationItem.hidesBackButton = true
                 selecting = false
                 currentThread = thread
                 if navigation.viewControllers.count > 1 {
@@ -54,6 +59,10 @@ struct NativeChatNavigation: UIViewControllerRepresentable {
             } else if navigation.viewControllers.count > 1 {
                 navigation.popToRootViewController(animated: true)
             }
+        }
+
+        func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+            navigationController.setNavigationBarHidden(true, animated: false)
         }
 
         func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
@@ -105,6 +114,14 @@ struct NativeChatNavigation: UIViewControllerRepresentable {
                                   interactionControllerFor animationController: UIViewControllerAnimatedTransitioning) -> UIViewControllerInteractiveTransitioning? {
             interaction
         }
+    }
+}
+
+/// SwiftUI's nested navigation can request the outer bar to reappear during a push or cancelled pop.
+/// The outer controller only owns transitions; each hosted screen draws its own navigation bar.
+private final class ChatContainerNavigationController: UINavigationController {
+    override func setNavigationBarHidden(_ hidden: Bool, animated: Bool) {
+        super.setNavigationBarHidden(true, animated: animated)
     }
 }
 

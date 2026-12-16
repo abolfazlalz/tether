@@ -531,7 +531,7 @@ struct ThreadView: View {
                                sub: Binding(get: { sub }, set: { sub = $0; model.setPreferredSim($0, for: address) }))
             }
         }
-        .navigationBarBackButtonHidden(selecting)
+        .navigationBarBackButtonHidden(selecting || onBack != nil)
         .onChangeCompat(of: selecting) { onSelectionChange?($0) }
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -545,6 +545,7 @@ struct ThreadView: View {
                     }
                 } else if let onBack {
                     Button(action: onBack) { Label("Messages", systemImage: "chevron.backward") }
+                        .accessibilityIdentifier("thread.back")
                 }
             }
             ToolbarItem(placement: .principal) {

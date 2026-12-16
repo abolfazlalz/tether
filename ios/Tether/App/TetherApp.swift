@@ -137,6 +137,8 @@ struct TetherApp: App {
 
     private var content: some View {
         NativeChatNavigation(path: $messagePath)
+            // UIKit supplies the safe area to its hosted screens; don't inset the navigation controller first.
+            .ignoresSafeArea(.container, edges: .all)
             .environment(\.appModel, AppModel.shared)
             .environment(\.router, Router.shared)
             .onOpenURL { Router.shared.open(url: $0) }
